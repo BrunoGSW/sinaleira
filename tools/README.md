@@ -28,3 +28,5 @@ Rode da raiz do projeto. Saída grande vai para `.data/`.
 - `e2e`: `Emulation.setGeolocationOverride` aceita velocidade e rumo. O `setGeolocation` do Playwright não.
 - A página do Claude bloqueia localização e service worker. GPS só em endereço próprio com https, ou em `localhost`.
 - Publicar: envie para `main` e refaça a última montagem do projeto `sinaleira` na Vercel, com "forçar nova". Ela baixa o `main` e roda `build:solo`. As regras de segurança existem em dois lugares, aqui no `vercel.json` e no da montagem: mude nos dois.
+- `prefers-reduced-motion` vem ligado em muito Windows com efeitos desligados. Corta animação, nunca o 3D nem a câmera da navegação.
+- Painel de navegador escondido pausa o desenho do mapa. Antes de culpar a rede, veja a hora dos pedidos em `performance.getEntriesByType('resource')`.

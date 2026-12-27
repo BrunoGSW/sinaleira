@@ -43,6 +43,7 @@ export async function prepareMap(glyphs: Record<string, string>, blocks: Blocks,
 
 export type Box = [number, number, number, number]
 type Source = 'sinaleiras' | 'rota' | 'alt' | 'onda' | 'aproximacao' | 'precisao' | 'avisos'
+/** Quem pede menos movimento no sistema fica sem os voos de câmera, não sem o 3D. */
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const lines = (list: { coords: LngLat[]; s?: string }[]) => ({ type: 'FeatureCollection' as const, features: list.map((l) => ({ type: 'Feature' as const, properties: { s: l.s ?? '' }, geometry: { type: 'LineString' as const, coordinates: l.coords } })) })
 
@@ -66,7 +67,7 @@ export class MapView {
     this.theme = opts.theme
     const c = opts.bounds
     this.map = new GlMap({
-      container: el, style: buildStyle(opts.theme, opts.bounds, false), center: opts.center, zoom: 15.75, pitch: calm() ? 0 : 50, bearing: -14, minZoom: 10, maxZoom: 19.6, maxPitch: 66,
+      container: el, style: buildStyle(opts.theme, opts.bounds, false), center: opts.center, zoom: 15.75, pitch: 50, bearing: -14, minZoom: 10, maxZoom: 19.6, maxPitch: 66,
       attributionControl: false, fadeDuration: 120, maxBounds: [[c[0] - 0.12, c[1] - 0.1], [c[2] + 0.12, c[3] + 0.1]],
     })
     this.map.addControl(new AttributionControl({ compact: true, customAttribution: '© colaboradores do OpenStreetMap. Sinaleiras: EPTC' }), 'bottom-left')
@@ -247,7 +248,7 @@ export class MapView {
   here(at: LngLat, meters: number, first: boolean) {
     const bottom = this.wide ? 0 : Math.min(200, this.map.getContainer().clientHeight * 0.3)
     const zoom = meters > 120 ? Math.min(15.6, Math.log2((40_075_016 * Math.cos((at[1] * Math.PI) / 180) * (this.map.getContainer().clientWidth * 0.36)) / (512 * meters * 1.15))) : first ? 16.6 : this.map.getZoom()
-    this.map.easeTo({ center: at, zoom, padding: { top: 0, bottom, left: this.wide ? 300 : 0, right: 0 }, duration: calm() ? 0 : first ? 1100 : 950, easing: first ? (t) => 1 - (1 - t) ** 3 : (t) => t, ...(first ? { pitch: calm() || meters > 120 ? 0 : 50, bearing: 0 } : {}) })
+    this.map.easeTo({ center: at, zoom, padding: { top: 0, bottom, left: this.wide ? 300 : 0, right: 0 }, duration: calm() ? 0 : first ? 1100 : 950, easing: first ? (t) => 1 - (1 - t) ** 3 : (t) => t, ...(first ? { pitch: meters > 120 ? 0 : 50, bearing: 0 } : {}) })
   }
 
   follow(on: boolean, heading = 0) {
@@ -263,14 +264,14 @@ export class MapView {
   /** Câmera por quadro: gira devagar, aproxima antes da curva. */
   camera(at: LngLat, heading: number, speed: number, toTurn: number, dt: number) {
     if (!this.following) return
-    const still = calm()
-    const k = (rate: number) => (still ? 1 : 1 - Math.exp(-dt * rate))
+    // Suave sempre: aqui o movimento é o do carro, e girar de uma vez enjoa mais.
+    const k = (rate: number) => 1 - Math.exp(-dt * rate)
     this.bearing += angleDiff(this.bearing, heading) * k(2.4)
     const wish = toTurn < 90 ? 17.75 : speed > 14 ? 16.8 : speed > 10 ? 17.05 : 17.35
     this.zoom += (wish - this.zoom) * k(1.1)
     const pitch = this.map.getPitch()
     const h = this.map.getContainer().clientHeight
-    this.map.jumpTo({ center: at, bearing: this.bearing, zoom: this.zoom, pitch: still ? 0 : pitch + (60 - pitch) * k(1.6), padding: { top: h * 0.44, bottom: 0, left: this.wide ? 300 : 0, right: 0 } })
+    this.map.jumpTo({ center: at, bearing: this.bearing, zoom: this.zoom, pitch: pitch + (60 - pitch) * k(1.6), padding: { top: h * 0.44, bottom: 0, left: this.wide ? 300 : 0, right: 0 } })
   }
   /** Em tela larga o painel fica à esquerda, não embaixo. */
   private get wide() {
@@ -284,11 +285,11 @@ export class MapView {
     for (const c of coords) b.extend(c)
     // Inclinado, o enquadramento de uma rota longa erra e esconde o destino.
     const long = b.getNorthEast().distanceTo(b.getSouthWest()) > 3500
-    this.map.fitBounds(b, { padding: this.wide ? { top: 90, left: 520, right: 90, bottom: 60 } : { top: Math.min(110, h * 0.14), left: 50, right: 50, bottom: Math.min(bottom + 44, h * 0.72) }, pitch: calm() || long ? 0 : 30, bearing: 0, duration: calm() ? 0 : 900 })
+    this.map.fitBounds(b, { padding: this.wide ? { top: 90, left: 520, right: 90, bottom: 60 } : { top: Math.min(110, h * 0.14), left: 50, right: 50, bottom: Math.min(bottom + 44, h * 0.72) }, pitch: long ? 0 : 30, bearing: 0, duration: calm() ? 0 : 900 })
   }
   rest(center: LngLat | null) {
     this.following = false
-    this.map.easeTo({ ...(center ? { center } : {}), zoom: 15.75, pitch: calm() ? 0 : 50, bearing: -14, padding: { top: 0, bottom: Math.min(200, this.map.getContainer().clientHeight * 0.3), left: 0, right: 0 }, duration: calm() ? 0 : 900 })
+    this.map.easeTo({ ...(center ? { center } : {}), zoom: 15.75, pitch: 50, bearing: -14, padding: { top: 0, bottom: Math.min(200, this.map.getContainer().clientHeight * 0.3), left: 0, right: 0 }, duration: calm() ? 0 : 900 })
   }
   look(at: LngLat, bottom: number) {
     this.map.easeTo({ center: at, zoom: Math.max(this.map.getZoom(), 17), padding: this.wide ? { top: 60, bottom: 0, left: 480, right: 0 } : { top: 60, bottom, left: 0, right: 0 }, duration: calm() ? 0 : 600 })

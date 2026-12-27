@@ -8,7 +8,7 @@ import { extname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
 
-const { values: v } = parseArgs({ options: { shots: { type: 'string', default: '.data/demo' }, theme: { type: 'string', default: 'day' }, to: { type: 'string', default: 'avenida otto niemeyer 1000' }, width: { type: 'string', default: '390' }, height: { type: 'string', default: '844' }, drive: { type: 'string', default: '6,16,30' }, dist: { type: 'string', default: 'apps/web/dist-demo' }, finish: { type: 'string', default: 'no' }, near: { type: 'string' }, swap: { type: 'string', default: 'no' } } })
+const { values: v } = parseArgs({ options: { shots: { type: 'string', default: '.data/demo' }, theme: { type: 'string', default: 'day' }, to: { type: 'string', default: 'avenida otto niemeyer 1000' }, width: { type: 'string', default: '390' }, height: { type: 'string', default: '844' }, drive: { type: 'string', default: '6,16,30' }, dist: { type: 'string', default: 'apps/web/dist-demo' }, finish: { type: 'string', default: 'no' }, near: { type: 'string' }, swap: { type: 'string', default: 'no' }, calm: { type: 'string', default: 'no' } } })
 mkdirSync(v.shots, { recursive: true })
 const TYPE: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
 const server = createServer((q, r) => {
@@ -19,7 +19,7 @@ const server = createServer((q, r) => {
 }).listen(0)
 const port = (server.address() as { port: number }).port
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
-const page = await (await browser.newContext({ viewport: { width: Number(v.width), height: Number(v.height) }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'pt-BR' })).newPage()
+const page = await (await browser.newContext({ viewport: { width: Number(v.width), height: Number(v.height) }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'pt-BR', reducedMotion: v.calm === 'yes' ? 'reduce' : 'no-preference' })).newPage()
 const errors: string[] = []
 page.on('pageerror', (e) => errors.push(e.message))
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall|swiftshader|GL Driver/i.test(m.text()) && errors.push(m.text()))
