@@ -1,0 +1,593 @@
+{
+"fonte": "EPTC, equipamentos de fiscalização eletrônica ativos, novembro de 2026, via sim-poa (MIT)",
+"radares": [
+[
+"controlador",
+"Av. Assis Brasil 4908 B/C",
+60,
+-51.13871,
+-30.0056
+],
+[
+"controlador",
+"Av. Assis Brasil 4935 - C/B",
+60,
+-51.13859,
+-30.0055
+],
+[
+"controlador",
+"Av. Assis Brasil 8207 - C/B",
+60,
+-51.11652,
+-29.9828
+],
+[
+"controlador",
+"Av. Assis Brasil 8292 - B/C",
+60,
+-51.11679,
+-29.983
+],
+[
+"controlador",
+"Av. Bento Gonçalves 4021 - C/B",
+60,
+-51.17566,
+-30.0622
+],
+[
+"controlador",
+"Av. Bento Gonçalves 6987 - C/B",
+60,
+-51.14618,
+-30.0681
+],
+[
+"controlador",
+"Av. Bento Gonçalves 6992 - B/C",
+60,
+-51.14602,
+-30.0682
+],
+[
+"controlador",
+"Av. Bento Goncalves df 8083 - BC",
+60,
+-51.13695,
+-30.0737
+],
+[
+"controlador",
+"Av. Bento Gonçalves 8083 - C/B",
+60,
+-51.13709,
+-30.074
+],
+[
+"controlador",
+"Av. Bento Goncalves df 9515 - BC",
+60,
+-51.12291,
+-30.0768
+],
+[
+"controlador",
+"Av. Bento Gonçalves 9515 - C/B",
+60,
+-51.12266,
+-30.0769
+],
+[
+"controlador",
+"Av. da Cavalhada 3696 - B/C",
+60,
+-51.22725,
+-30.1081
+],
+[
+"controlador",
+"Av. da Cavalhada df 4530 - CB",
+60,
+-51.22562,
+-30.1152
+],
+[
+"controlador",
+"Av. da Cavalhada 4611 - BC",
+60,
+-51.225015,
+-30.116143
+],
+[
+"controlador",
+"Av. Diário de Noticias 400 - B/C",
+60,
+-51.24732,
+-30.085
+],
+[
+"controlador",
+"Av. Diário de Noticias 915 - C/B",
+60,
+-51.24766,
+-30.0854
+],
+[
+"controlador",
+"Av. Dr. Nilo Peçanha 2685 - C/B",
+60,
+-51.16495,
+-30.0281
+],
+[
+"controlador",
+"Av. Dr. Nilo Peçanha 350 - B/C",
+60,
+-51.184355,
+-30.032659
+],
+[
+"controlador",
+"Av. Dr. Nilo Peçanha df 350 - C/B",
+60,
+-51.184139,
+-30.032731
+],
+[
+"controlador",
+"Av. Eduardo Prado 20m do n 1370 - CB",
+60,
+-51.218373,
+-30.130351
+],
+[
+"controlador",
+"Av. Edvaldo Pereira Paiva km 3,5 B/C",
+60,
+-51.23566,
+-30.0607
+],
+[
+"controlador",
+"Av. Edvaldo Pereira Paiva km 3,5 C/B",
+60,
+-51.23549,
+-30.0605
+],
+[
+"controlador",
+"Av. Ipiranga df 8185 - BC",
+60,
+-51.15467,
+-30.0574
+],
+[
+"controlador",
+"Av. Ipiranga 8185 - CB",
+60,
+-51.15516,
+-30.0577
+],
+[
+"controlador",
+"Av. Ipiranga a 16m do n 2860 - BC",
+60,
+-51.19949,
+-30.0437
+],
+[
+"controlador",
+"Av. João de Oliveira Remião 5989 - B/C",
+60,
+-51.10876,
+-30.1168
+],
+[
+"controlador",
+"Av. João de Oliveira Remião 5989 - C/B",
+60,
+-51.10877,
+-30.117
+],
+[
+"controlador",
+"Av. Joao de Oliveira Remiao 702 - BC",
+60,
+-51.1318,
+-30.0823
+],
+[
+"controlador",
+"Av. Joao de Oliveira Remiao 702 - CB",
+60,
+-51.1319,
+-30.0822
+],
+[
+"controlador",
+"Av. João de Oliveira Remião 8165 - C/B",
+60,
+-51.09768,
+-30.1317
+],
+[
+"controlador",
+"Av. Joao de Oliveira Remiao df 8241 - BC",
+60,
+-51.09681,
+-30.1328
+],
+[
+"controlador",
+"Av. Manoel Elias 1822 - NS",
+60,
+-51.12114,
+-30.0317
+],
+[
+"controlador",
+"Av. Manoel Elias 1822 - SN",
+60,
+-51.12108,
+-30.0315
+],
+[
+"controlador",
+"Av. Manoel Elias 768 - SN",
+60,
+-51.11989,
+-30.0221
+],
+[
+"controlador",
+"Av. Nonoai 849 - NS",
+60,
+-51.21975,
+-30.0908
+],
+[
+"controlador",
+"Av. Padre Cacique a 19m do n 1804 - CB",
+60,
+-51.24411,
+-30.0767
+],
+[
+"controlador",
+"Av. Pres. Castello Branco I/C a 40m da Av. São Pedro",
+80,
+-51.21033,
+-30.0078
+],
+[
+"controlador",
+"Av. Pres. Castello Branco Km 1 - C/I",
+80,
+-51.21203,
+-30.0122
+],
+[
+"controlador",
+"Av. Protásio Alves df 10564 - C/B",
+60,
+-51.10703,
+-30.041
+],
+[
+"controlador",
+"Av. Protasio Alves 10970 - BC",
+60,
+-51.103866,
+-30.041876
+],
+[
+"controlador",
+"Av. Protásio Alves 7777 B/C",
+60,
+-51.13316,
+-30.0417
+],
+[
+"controlador",
+"Av. Protásio Alves 7777 - C/B",
+60,
+-51.133112,
+-30.041803
+],
+[
+"controlador",
+"Av. Sen.Tarso Dutra a 32m da Rua Rubens Hofmeister - NS",
+60,
+-51.17691,
+-30.0445
+],
+[
+"controlador",
+"Av. Sertório 1943 - C/B",
+60,
+-51.18523,
+-30.0033
+],
+[
+"controlador",
+"Av. Wenceslau Escobar df 1657 - BC",
+60,
+-51.25231,
+-30.1036
+],
+[
+"redutor",
+"Av. Antonio de Carvalho 10m do n 2079 - SN",
+40,
+-51.14496,
+-30.05078
+],
+[
+"redutor",
+"Av. Antonio de Carvalho 2320 - NS",
+40,
+-51.14418,
+-30.04869
+],
+[
+"redutor",
+"Av. Baltazar de Oliveira Garcia 1956 - B/C",
+40,
+-51.12482,
+-30.01233
+],
+[
+"redutor",
+"Av. Baltazar de Oliveira Garcia 1981 - C/B",
+40,
+-51.12466,
+-30.01254
+],
+[
+"redutor",
+"Av. Benjamin Constant 415 - BC (Corredor Onibus)",
+30,
+-51.18961,
+-30.00715
+],
+[
+"redutor",
+"Av. Bento Gonçalves 2873 - CB (Corredor de Onibus)",
+40,
+-51.186433,
+-30.062995
+],
+[
+"redutor",
+"Av. Bento Goncalves 5017 - CB (Corredor de Onibus)",
+40,
+-51.165423,
+-30.062079
+],
+[
+"redutor",
+"Av. Bento Goncalves defronte 3065 - BC (Corredor de Onibus)",
+40,
+-51.185061,
+-30.063662
+],
+[
+"redutor",
+"Av. Bento Goncalves defronte 5211 - BC (Corredor de Onibus)",
+40,
+-51.163697,
+-30.062169
+],
+[
+"redutor",
+"Av. Icaraí n.° 1719 - C/B",
+40,
+-51.24464,
+-30.09466
+],
+[
+"redutor",
+"Av. Icarai df 38m do n 1949 - BC",
+40,
+-51.24602,
+-30.0958
+],
+[
+"redutor",
+"Av. Joao Pessoa 567 - CB (Corredor de Onibus)",
+40,
+-51.219528,
+-30.037138
+],
+[
+"redutor",
+"Av. Joao Pessoa defronte 835 - BC (Corredor de Onibus)",
+40,
+-51.218112,
+-30.038961
+],
+[
+"redutor",
+"Av. Juca Batista 3151 - C/B",
+40,
+-51.20121,
+-30.15259
+],
+[
+"redutor",
+"Av. Juca Batista 3156 - B/C",
+40,
+-51.20096,
+-30.15268
+],
+[
+"redutor",
+"Av. Osvaldo Aranha 1000 - BC (Corredor de Onibus)",
+30,
+-51.212668,
+-30.034851
+],
+[
+"redutor",
+"Av. Osvaldo Aranha DF 1208 C/B (Corredor de Ônibus)",
+30,
+-51.2106,
+-30.03598
+],
+[
+"redutor",
+"Av. Osvaldo Aranha 1328 B/C (Corredor de Ônibus)",
+30,
+-51.20955,
+-30.0364
+],
+[
+"redutor",
+"Av. Osvaldo Aranha df 734 C/B (Corredor de Onibus)",
+30,
+-51.21485,
+-30.033757
+],
+[
+"redutor",
+"Av. Padre Cacique df 1028 - CB (Corredor Onibus)",
+30,
+-51.23587,
+-30.06703
+],
+[
+"redutor",
+"Av. Padre Cacique n.° 1178 - B/C - (Corredor de ônibus)",
+30,
+-51.23632,
+-30.06757
+],
+[
+"redutor",
+"Av. Plínio Brasil Milano 365 B/C",
+40,
+-51.18773,
+-30.02212
+],
+[
+"redutor",
+"Av. Prof Oscar Pereira 4464 - BC",
+40,
+-51.190434,
+-30.085269
+],
+[
+"redutor",
+"Av. Prof. Oscar Pereira 4464 – C/B",
+40,
+-51.191054,
+-30.084977
+],
+[
+"redutor",
+"Av. Prof Oscar Pereira 4821 - CB",
+40,
+-51.187982,
+-30.086833
+],
+[
+"redutor",
+"Av. Prof Oscar Pereira 4836 - BC",
+40,
+-51.187607,
+-30.087306
+],
+[
+"redutor",
+"Av. Protasio Alves 8415 - CB",
+40,
+-51.127831,
+-30.04024
+],
+[
+"redutor",
+"Av. Protasio Alves 8600 - BC",
+40,
+-51.126051,
+-30.039802
+],
+[
+"redutor",
+"Av. Saturnino de Brito 1400 - NS",
+40,
+-51.15098,
+-30.02997
+],
+[
+"redutor",
+"Av. Saturnino de Brito df 1400 - SN",
+40,
+-51.15077,
+-30.02998
+],
+[
+"redutor",
+"Av. Wenceslau Escobar 3895 - CB",
+40,
+-51.252945,
+-30.121787
+],
+[
+"redutor",
+"Estr. Joao de Oliveira Remiao df 6500 - CB",
+40,
+-51.10598,
+-30.12482
+],
+[
+"redutor",
+"Estr. Joao de Oliveira Remiao df 6609 - BC",
+40,
+-51.106,
+-30.12474
+],
+[
+"redutor",
+"R. Dr Otavio Santos 257 - SN",
+40,
+-51.14507,
+-30.0396
+],
+[
+"redutor",
+"R. Dr Otavio Santos 330 - NS",
+40,
+-51.1452,
+-30.03968
+],
+[
+"redutor",
+"R. Paul Harris 415 - NS",
+40,
+-51.14288,
+-30.02013
+],
+[
+"redutor",
+"R. Paul Harris df 467 - SN",
+40,
+-51.14276,
+-30.02033
+],
+[
+"redutor",
+"Rua Cruzeiro do Sul 1584 - BC",
+40,
+-51.222821,
+-30.076183
+],
+[
+"redutor",
+"Trincheira de Acesso A Av. Ceara df Acesso R Edu Chaves - Ic",
+40,
+-51.18849,
+-29.99505
+]
+]
+}
