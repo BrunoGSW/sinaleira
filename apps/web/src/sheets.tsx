@@ -1,8 +1,11 @@
 import { forecast, predict, type Forecast, type PlanModel, type Route } from '@sinaleira/engine'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { GpsState } from './gps.ts'
+import type { Vehicle } from './area.ts'
 import { Icon, Plate } from './parts.tsx'
+import { Tolls } from './road.tsx'
 import { searchPlaces, type Place } from './search.ts'
+import { roadOnly, stopsOn } from './stops.ts'
 import { short } from './style.ts'
 import { DIRECTIONS, lightOf, meters, minutes, plural, waitText } from './words.ts'
 import { modelFor, type World } from './world.ts'
@@ -44,7 +47,7 @@ function Locate({ where, start, fix }: { where: Where; start: () => void; fix: (
     case 'missing':
       return box('O aparelho não achou sua posição', 'Ligue a localização do sistema e o Wi-Fi, ou escolha de onde você sai.', ['Escolher', fix])
     default:
-      if (where.far > 0) return box(`Você está a uns ${where.far} km de Porto Alegre`, 'O mapa cobre só a cidade. Escolha de onde sair.', ['Escolher', fix])
+      if (where.far > 0) return box(`Você está a uns ${where.far} km de Porto Alegre`, 'O mapa cobre Porto Alegre e a estrada até Jurerê. Escolha de onde sair.', ['Escolher', fix])
       if (where.accuracy > 120) return box(`Posição aproximada, erro de até ${meters(where.accuracy)}`, 'É comum em computador, que não tem GPS. Dá para corrigir.', ['Corrigir', fix])
       return null
   }
@@ -65,6 +68,7 @@ export function Home({ places, open, goal, ask, close, go, world, where, start, 
     else input.current?.blur()
   }, [open, goal])
   const known = places.filter((p) => p.kind === 'lugar')
+  const trips = known.filter((p) => p.name === 'Jurerê Internacional')
   const list = q ? searchPlaces(world.area, places, q) : goal === 'para' || goal === 'de' ? [...saved.recentes, ...known.filter((p) => !saved.recentes.some((r) => r.name === p.name))] : saved.recentes
   const icon = (p: Place) => (!q && saved.recentes.includes(p) ? 'clock' : p.kind === 'rua' ? 'road' : 'pin')
   const mine = (['casa', 'trabalho'] as const).map((k) => ({ k, p: saved[k], label: k === 'casa' ? 'Casa' : 'Trabalho', icon: k === 'casa' ? 'home' : 'work' } as const))
@@ -85,14 +89,14 @@ export function Home({ places, open, goal, ask, close, go, world, where, start, 
               {m.p && <button onClick={() => ask(m.k)} aria-label={`Mudar ${m.label}`}><Icon name="edit" /></button>}
             </li>
           ))}
-          {list.map((p) => <li key={p.kind + p.name}><button onClick={() => go(p, goal)}><Icon name={icon(p)} /><span>{p.name}{p.note && <small>{p.note}</small>}</span></button></li>)}
-          {q && !list.length && <li><p>Não achei em Porto Alegre. Tente só o nome da rua.</p></li>}
+          {list.map((p) => <li key={p.kind + p.name + (p.note ?? '')}><button onClick={() => go(p, goal)}><Icon name={icon(p)} /><span>{p.name}{p.note && <small>{p.note}</small>}</span></button></li>)}
+          {q && !list.length && <li><p>Não achei em Porto Alegre nem no norte de Florianópolis. Tente só o nome da rua.</p></li>}
         </ul>
       ) : (
         <>
           <div className="chips">
             {mine.map((m) => <button key={m.k} onClick={() => (m.p ? go(m.p, 'para') : ask(m.k))}><Icon name={m.icon} />{m.label}</button>)}
-            {[...saved.recentes.slice(0, 3), ...known].filter((p, i, l) => l.findIndex((x) => x.name === p.name) === i).map((p) => <button key={p.name} onClick={() => go(p, 'para')}>{short(p.name)}</button>)}
+            {[...trips, ...saved.recentes.slice(0, 3), ...known].filter((p, i, l) => l.findIndex((x) => x.name === p.name) === i).map((p) => <button key={p.name} onClick={() => go(p, 'para')}>{trips.includes(p) && <Icon name="road" />}{short(p.name)}</button>)}
           </div>
           {(free || other) && <div className="row">{free && <button onClick={free}>Dirigir sem rota</button>}{other && <button onClick={other.go}>{other.text}</button>}</div>}
         </>
@@ -101,8 +105,10 @@ export function Home({ places, open, goal, ask, close, go, world, where, start, 
   )
 }
 
-export function Routes({ routes, chosen, choose, origin, dest, world, begin, beginLabel, from, back, swap }: { routes: Route[]; chosen: number; choose: (i: number) => void; origin: Place; dest: Place; world: World; begin: () => void; beginLabel: string; from: () => void; back: () => void; swap: (() => void) | null }) {
+export function Routes({ routes, chosen, choose, origin, dest, world, begin, beginLabel, from, back, swap, vehicle, change, road }: { vehicle: Vehicle; change: (v: Vehicle) => void; road: () => void; routes: Route[]; chosen: number; choose: (i: number) => void; origin: Place; dest: Place; world: World; begin: () => void; beginLabel: string; from: () => void; back: () => void; swap: (() => void) | null }) {
   const cast = useMemo(() => routes.map((r) => forecast(r, 0, world.now(), modelFor(world))), [routes, world])
+  const stops = useMemo(() => roadOnly(stopsOn(routes[chosen]!, world.area.alerts)), [routes, chosen, world])
+  const trip = world.area.highway && stops.some((x) => x.spot.toll) ? world.area.highway : null
   return (
     <section className="sheet">
       <header>
@@ -113,26 +119,32 @@ export function Routes({ routes, chosen, choose, origin, dest, world, begin, beg
       <div className="options" role="radiogroup" aria-label="Rotas">
         {routes.map((r, i) => {
           const f = cast[i]!
-          const via = [...r.legs].sort((a, b) => len(r, b) - len(r, a))[0]!.street
+          const via = main(r)
           return (
             <button key={i} role="radio" aria-checked={i === chosen} onClick={() => choose(i)}>
               <b>{minutes(f.seconds)}</b>
               <span className="via">{via ? `pela ${short(via)}` : 'rota'}</span>
-              <em data-best={i === 0}>{i === 0 ? 'mais rápida' : later(f.seconds - cast[0]!.seconds)}</em>
-              <span className="facts">{plural(r.signals.length, 'sinaleira', 'sinaleiras')}, {waitOf(f)}</span>
-              <span className="beads" aria-hidden="true">{f.arrivals.map((a, k) => <i key={k} data-tone={a.state} />)}</span>
+              {r.length <= 60_000 && <em data-best={i === 0}>{i === 0 ? 'mais rápida' : later(f.seconds - cast[0]!.seconds)}</em>}
+              <span className="facts">{r.length > 60_000 ? 'No ritmo da via, sem contar filas nem paradas' : `${plural(r.signals.length, 'sinaleira', 'sinaleiras')}, ${waitOf(f)}`}</span>
+              <span className="beads" hidden={r.length > 60_000} aria-hidden="true">{f.arrivals.map((a, k) => <i key={k} data-tone={a.state} />)}</span>
             </button>
           )
         })}
       </div>
-      <div className="actions"><button className="primary" onClick={begin}>{beginLabel}</button></div>
+      {trip && <Tolls stops={stops} length={routes[chosen]!.length} vehicle={vehicle} change={change} checked={trip.checked} />}
+      <div className="actions">{stops.length > 0 && world.area.highway && <button onClick={road}>Ver a estrada</button>}<button className="primary" onClick={begin}>{beginLabel}</button></div>
     </section>
   )
 }
 /** Tempo parado só aparece quando quase todas as sinaleiras têm previsão. Senão, diz quantas têm. */
 export const waitOf = (f: Forecast) => (!f.arrivals.length || f.known >= f.arrivals.length * 0.7 ? waitText(f.wait) : f.known ? `${f.known} com previsão` : 'sem previsão')
 const later = (s: number) => (s < 8 ? 'quase igual' : s < 90 ? `+${Math.round(s / 10) * 10} s` : `+${Math.round(s / 60)} min`)
-const len = (r: Route, l: Route['legs'][number]) => (r.legs[r.legs.indexOf(l) + 1]?.s ?? r.length) - l.s
+/** A via em que mais se anda, somando os trechos dela. */
+function main(r: Route): string {
+  const sum = new Map<string, number>()
+  r.legs.forEach((l, i) => sum.set(l.street, (sum.get(l.street) ?? 0) + (r.legs[i + 1]?.s ?? r.length) - l.s))
+  return [...sum].sort((a, b) => b[1] - a[1])[0]![0]
+}
 
 const TAPE = 120
 export function Panel({ id, world, close }: { id: string; world: World; close: () => void }) {

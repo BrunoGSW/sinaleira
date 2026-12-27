@@ -1,7 +1,7 @@
 import type { DetectedObservation, LngLat, PlanModel, Route, RouteSignal } from '@sinaleira/engine'
 import type { Area } from './area.ts'
 
-export interface Sig { id: string; lat: number; lon: number }
+export interface Sig { id: string; lat: number; lon: number; exact?: boolean }
 export interface Approach { heading: number; strip: LngLat[] }
 export interface Known { model: PlanModel | null; note: string }
 

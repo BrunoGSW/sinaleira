@@ -1,16 +1,20 @@
-import { CrossingDetector, findRoutes, forecast, pointAt, predict, snap, type Fix, type LngLat, type Located, type Route } from '@sinaleira/engine'
+import { CrossingDetector, findRoutes, forecast, pace, pointAt, predict, snap, type Fix, type LngLat, type Located, type Route } from '@sinaleira/engine'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { alertAhead, away, signalAhead } from './ahead.ts'
+import { away, signalAhead } from './ahead.ts'
 import { sendQueue } from './api.ts'
+import { covers, type Vehicle } from './area.ts'
 import { Gps } from './gps.ts'
 import { Guide, Speed } from './hud.tsx'
 import type { LiveWorld } from './live.ts'
 import { MapView } from './map.ts'
+import { keepRoad } from './offline.ts'
 import { Icon } from './parts.tsx'
+import { RoadList } from './road.tsx'
 import { placesOf, type Place } from './search.ts'
 import { Home, Loading, Panel, Routes, waitOf, type Goal, type Saved, type Where } from './sheets.tsx'
 import type { SimWorld } from './sim.ts'
 import type { SoloWorld } from './solo.ts'
+import { money, roadOnly, spotAhead, stopsOn, tollsOf, type Stop } from './stops.ts'
 import { read, write } from './storage.ts'
 import { short } from './style.ts'
 import type { ThemeName } from './theme.ts'
@@ -40,10 +44,7 @@ export function App({ world }: { world: SimWorld | LiveWorld | SoloWorld }) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<MapView | null>(null)
   const trip = useRef<Trip | null>(null)
-  const inside = useCallback((p: LngLat) => {
-    const b = world.area.bounds
-    return p[0] > b[0] - 0.01 && p[0] < b[2] + 0.01 && p[1] > b[1] - 0.01 && p[1] < b[3] + 0.01
-  }, [world])
+  const inside = useCallback((p: LngLat) => covers(world.area, p), [world])
   const first = useMemo((): Place => {
     const last = stored<LngLat | null>('ultimo', null)
     if (last && inside(last)) return { name: 'Sua última localização', at: last, kind: 'lugar' }
@@ -74,6 +75,11 @@ export function App({ world }: { world: SimWorld | LiveWorld | SoloWorld }) {
   const followRef = useRef(true)
   followRef.current = following
   const [rate, setRate] = useState(1)
+  const [vehicle, setVehicle] = useState<Vehicle>(() => (read('veiculo') === 'moto' ? 'moto' : 'carro'))
+  const vehicleRef = useRef(vehicle)
+  vehicleRef.current = vehicle
+  /** Lista do que há na estrada, por cima da rota ou da navegação. */
+  const [list, setList] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
   const [coach, setCoach] = useState(false)
@@ -92,7 +98,7 @@ export function App({ world }: { world: SimWorld | LiveWorld | SoloWorld }) {
     })
 
   /** Traça até `to`. Sem `from`, sai de onde o aparelho está. */
-  const plan = useCallback((to: Place, from: Place | null = originRef.current) => {
+  const plan = useCallback((to: Place, from: Place | null = originRef.current, told = false) => {
     const now = world.now()
     let at: LngLat
     let start: { edge: number; along: number } | undefined
@@ -105,11 +111,17 @@ export function App({ world }: { world: SimWorld | LiveWorld | SoloWorld }) {
         setMode('home')
         return setNotice(gps?.state === 'blocked' || gps?.state === 'denied' ? 'Sem sua localização. Escolha de onde você sai.' : 'Procurando você para traçar a rota.')
       }
-      if (!inside(l.raw)) return setNotice('Você está fora de Porto Alegre. Escolha de onde sair.')
+      if (!inside(l.raw)) return setNotice('Você está fora do mapa. Escolha de onde sair.')
       at = l.edge !== null ? l.point : l.raw
       if (l.edge !== null && l.speed > 2) start = { edge: l.edge, along: l.along }
     }
     pending.current = null
+    // Viagem longa leva um instante para calcular: primeiro avisa, depois calcula.
+    if (!told && away(at, to.at) > 40_000) {
+      setNotice('Traçando a viagem inteira.')
+      setTimeout(() => plan(to, from, true), 60)
+      return
+    }
     setOrigin(from)
     if (from) {
       here.current = from.at
@@ -125,6 +137,7 @@ export function App({ world }: { world: SimWorld | LiveWorld | SoloWorld }) {
     setRoutes(found)
     setChosen(0)
     setPanel(null)
+    setList(false)
     setMode('routes')
   }, [world, gps, inside])
 
@@ -150,7 +163,7 @@ export function App({ world }: { world: SimWorld | LiveWorld | SoloWorld }) {
 
   useEffect(() => {
     const view = new MapView(el.current!, {
-      bounds: world.area.bounds, theme, center: here.current,
+      bounds: world.area.bounds, highway: world.area.highway, theme, center: here.current,
       unfollow: () => setFollowing(false),
       shown: () => setShown(true),
       moved: () => {},
@@ -165,7 +178,7 @@ export function App({ world }: { world: SimWorld | LiveWorld | SoloWorld }) {
       },
     })
     map.current = view
-    view.setAlerts(world.area.alerts)
+    view.setAlerts(world.area.alerts, vehicleRef.current)
     if (sim) view.setCar(here.current, 60)
     view.rest([here.current[0] - 0.0012, here.current[1] - 0.0022])
     const off = world.onChange(() => setTick((t) => t + 1))
@@ -178,6 +191,7 @@ export function App({ world }: { world: SimWorld | LiveWorld | SoloWorld }) {
   }, [world, plan])
 
   useEffect(() => map.current?.setTheme(theme), [theme])
+  useEffect(() => map.current?.setAlerts(world.area.alerts, vehicle), [vehicle, world])
 
   /** Troca a rota em andamento por outra que sai de onde o carro está. */
   const reroute = useCallback((l: Located) => {
@@ -290,8 +304,8 @@ export function App({ world }: { world: SimWorld | LiveWorld | SoloWorld }) {
         setView(v)
         m.setNext(v.next)
         m.setWaves(r.waves())
-        m.setRoute(r.rest())
-        if (!sim || sim.rate <= 2) for (const x of phrase(v)) speaker.say(x.text, x.key)
+        m.setNear(r.rest())
+        if (!sim || sim.rate <= 2) for (const x of phrase(v, vehicleRef.current)) speaker.say(x.text, x.key)
         if (v.done) {
           speaker.say('Você chegou ao destino.')
           setMode('arrived')
@@ -302,10 +316,11 @@ export function App({ world }: { world: SimWorld | LiveWorld | SoloWorld }) {
       } else if (driving && l) {
         const a = signalAhead(l, world.signals())
         const next = a ? [{ id: a.sig.id, meters: a.meters, at: [a.sig.lon, a.sig.lat] as LngLat, light: lightOf(world.known(a.sig.id, l.heading ?? 0).model, now), arrival: { tone: 'unknown' as const, text: '' } }] : []
-        const v: TripView = { speed: Math.round(l.speed * 3.6), limit: l.limit, street: l.street, step: null, then: null, alert: alertAhead(l, world.area.alerts), next, meters: 0, forecast: EMPTY, advice: null, stops: 0, waited: 0, done: false }
+        const spot = spotAhead(l, world.area.alerts)
+        const v: TripView = { speed: Math.round(l.speed * 3.6), limit: l.limit, street: l.street, step: null, then: null, alert: spot, next, road: [], meters: 0, forecast: EMPTY, advice: null, stops: 0, waited: 0, done: false }
         m.setNext(next)
         setView(v)
-        for (const x of phrase(v)) speaker.say(x.text, x.key)
+        for (const x of phrase(v, vehicleRef.current)) speaker.say(x.text, x.key)
       }
       if (state.current.mode === 'routes') {
         last = ''
@@ -356,7 +371,8 @@ export function App({ world }: { world: SimWorld | LiveWorld | SoloWorld }) {
       const sig = byId.get(a.signal.id)
       return sig ? [{ sig, s: a.state }] : []
     }))
-    m.setBubbles(routes.map((r, i) => ({ at: spots[i]!, html: minutes(forecast(r, 0, now, modelFor(world)).seconds), on: i === chosen, tap: () => setChosen(i) })))
+    // Uma rota só: o tempo já está no painel, e a etiqueta taparia os preços.
+    m.setBubbles(routes.length < 2 ? [] : routes.map((r, i) => ({ at: spots[i]!, html: minutes(forecast(r, 0, now, modelFor(world)).seconds), on: i === chosen, tap: () => setChosen(i) })))
   }, [mode, routes, chosen, dest, world])
   useEffect(() => {
     if (mode === 'routes') map.current?.fit(routes.flatMap((r) => r.coords), document.querySelector<HTMLElement>('.sheet')?.offsetHeight ?? 330)
@@ -368,6 +384,7 @@ export function App({ world }: { world: SimWorld | LiveWorld | SoloWorld }) {
 
   const enter = (r: Trip | null) => {
     trip.current = r
+    if (navigator.webdriver) (globalThis as { viagem?: Trip | null }).viagem = r
     gps?.tracker.setRoute(r?.route.edges ?? null)
     gps?.keepAwake(true)
     speaker.reset()
@@ -379,6 +396,7 @@ export function App({ world }: { world: SimWorld | LiveWorld | SoloWorld }) {
     setFollowing(true)
     setView(r?.view() ?? null)
     setPanel(null)
+    setList(false)
     setMode(world.shares && read('share') === null ? 'consent' : 'drive')
   }
   const begin = () => {
@@ -406,6 +424,7 @@ export function App({ world }: { world: SimWorld | LiveWorld | SoloWorld }) {
     m?.setFlat(false)
     m?.rest(here.current)
     setView(null)
+    setList(false)
     setDest(null)
     setRoutes([])
     setFollowing(true)
@@ -444,18 +463,37 @@ export function App({ world }: { world: SimWorld | LiveWorld | SoloWorld }) {
     const l = gps.at(world.now())
     if (l && inside(l.raw)) map.current?.here(l.raw, l.accuracy, true)
   }
+  const change = (v: Vehicle) => {
+    setVehicle(v)
+    write('veiculo', v)
+  }
   const other = import.meta.env.MODE === 'demo' ? null : sim
     ? { text: 'Usar minha localização', go: () => { write('gps', '1'); location.hash = ''; location.reload() } }
     : { text: 'Ver simulação', go: () => { location.hash = 'simulacao'; location.reload() } }
 
   const driving = mode === 'drive'
+  const route = driving ? trip.current?.route : mode === 'routes' ? routes[chosen] : undefined
+  const stops = useMemo(() => (route && list ? roadOnly(stopsOn(route, world.area.alerts)) : []), [route, list, world])
+  const cost = driving && view ? tollsOf(view.road, vehicle) : null
+  /** Hora de passar em cada ponto, pelo mesmo cálculo da chegada. */
+  const eta = useMemo(() => {
+    const from = driving && trip.current ? trip.current.s : 0
+    const now = world.now()
+    return (s: number) => now + (route ? secondsTo(route, from, s) : 0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route, list, world])
+  const look = (x: Stop) => {
+    setFollowing(false)
+    map.current?.follow(false)
+    map.current?.spot(x.spot.at, document.querySelector<HTMLElement>('.sheet')?.offsetHeight ?? 420)
+  }
   const cut = world.kind === 'live' && 'status' in world && world.status === 'error'
   return (
     <main data-theme={theme} data-mode={mode}>
-      <div ref={el} className="map" role="application" aria-label="Mapa de Porto Alegre" />
+      <div ref={el} className="map" role="application" aria-label="Mapa de Porto Alegre e da estrada até Jurerê" />
       {!shown && <Loading />}
 
-      {driving && view && <Guide view={view} world={world} />}
+      {driving && view && <Guide view={view} world={world} vehicle={vehicle} open={() => setList(true)} />}
       {sim && !driving && <p className="tag">Simulação: ruas reais, tempos inventados</p>}
       {notice && <p className="notice" role="status">{notice}<button onClick={() => setNotice(null)} aria-label="Fechar aviso"><Icon name="close" /></button></p>}
 
@@ -465,16 +503,18 @@ export function App({ world }: { world: SimWorld | LiveWorld | SoloWorld }) {
         <button onClick={center} aria-label={gps && !driving ? 'Ir para minha localização' : 'Centralizar no carro'} data-on={(driving && !following) || (!driving && where?.state === 'on' && following && !origin)}><Icon name={gps && !driving ? 'locate' : 'center'} /></button>
         <button className="wide" onClick={() => map.current?.zoomBy(1)} aria-label="Aproximar"><Icon name="plus" /></button>
         <button className="wide" onClick={() => map.current?.zoomBy(-1)} aria-label="Afastar"><Icon name="minus" /></button>
-        {driving && sim && <button className="rate" onClick={() => { const n = rate === 8 ? 1 : rate * 2; sim.setRate(n); setRate(n) }} aria-label={`Velocidade da simulação: ${rate} vezes`}>{rate}×</button>}
+        {driving && sim && <button className="rate" onClick={() => { const n = rate >= ((trip.current?.route.length ?? 0) > 60_000 ? 64 : 8) ? 1 : rate * 2; sim.setRate(n); setRate(n) }} aria-label={`Velocidade da simulação: ${rate} vezes`}>{rate}×</button>}
       </div>
 
-      {driving && coach && <button className="coach" onClick={() => setCoach(false)}><span><i data-tone="green" />Faixa verde: você chega com ela aberta</span><span><i data-tone="red" />Faixa vermelha: chega com ela fechada</span></button>}
+      {driving && coach && !list && view && view.next.length > 0 && <button className="coach" onClick={() => setCoach(false)}><span><i data-tone="green" />Faixa verde: você chega com ela aberta</span><span><i data-tone="red" />Faixa vermelha: chega com ela fechada</span></button>}
       {driving && view && following && view.street && <p className="street">{short(view.street)}</p>}
-      {driving && view && <Speed view={view} />}
+      {driving && view && <Speed view={view} vehicle={vehicle} />}
 
-      {driving ? (
+      {list && route && world.area.highway ? (
+        <RoadList stops={driving ? stops.filter((x) => x.s > (trip.current?.s ?? 0)) : stops} from={driving ? (trip.current?.s ?? 0) : 0} eta={eta} highway={world.area.highway} keep={keepRoad()} vehicle={vehicle} title={`${meters(driving ? (view?.meters ?? 0) : route.length)} até ${dest?.name ?? 'o destino'}`} show={look} close={() => { setList(false); if (driving) center(); else map.current?.fit(route.coords, 420) }} />
+      ) : driving ? (
         <section className="sheet bar">
-          {trip.current ? <><p><b>{minutes(view?.forecast.seconds ?? 0)}</b><span>chega às {clock(world.now() + (view?.forecast.seconds ?? 0))}</span></p><p><b>{meters(view?.meters ?? 0)}</b><span>{view ? (view.forecast.known ? waitOf(view.forecast) : plural(view.forecast.arrivals.length, 'sinaleira', 'sinaleiras')) : ''}</span></p></> : <p><b>Sem rota</b><span>{where?.state === 'on' ? 'avisa sinaleira e radar à frente' : 'procurando o GPS'}</span></p>}
+          {trip.current ? <><p><b>{minutes(view?.forecast.seconds ?? 0)}</b><span>chega às {clock(world.now() + (view?.forecast.seconds ?? 0))}</span></p><p><b>{meters(view?.meters ?? 0)}</b><span>{cost?.count ? `${money(cost.total)} de pedágio` : view && view.meters > 30_000 && !view.next.length ? 'sem pedágio à frente' : view ? (view.forecast.known ? waitOf(view.forecast) : plural(view.forecast.arrivals.length, 'sinaleira', 'sinaleiras')) : ''}</span></p></> : <p><b>Sem rota</b><span>{where?.state === 'on' ? 'avisa sinaleira e radar à frente' : 'procurando o GPS'}</span></p>}
           <button onClick={leave}>Sair</button>
         </section>
       ) : panel ? (
@@ -495,7 +535,7 @@ export function App({ world }: { world: SimWorld | LiveWorld | SoloWorld }) {
           <div className="actions"><button className="primary" onClick={leave}>Nova rota</button></div>
         </section>
       ) : mode === 'routes' && dest ? (
-        <Routes routes={routes} chosen={chosen} choose={setChosen} origin={origin ?? { name: 'sua localização', at: here.current, kind: 'lugar' }} dest={dest} world={world} begin={begin} beginLabel={gps && origin ? 'Ir de onde estou' : 'Iniciar'} from={() => { setGoal('de'); setMode('search') }} back={leave} swap={origin ? () => plan(origin, dest) : null} />
+        <Routes routes={routes} chosen={chosen} choose={setChosen} origin={origin ?? { name: 'sua localização', at: here.current, kind: 'lugar' }} dest={dest} world={world} begin={begin} beginLabel={gps && origin ? 'Ir de onde estou' : 'Iniciar'} from={() => { setGoal('de'); setMode('search') }} back={leave} swap={origin ? () => plan(origin, dest) : null} vehicle={vehicle} change={change} road={() => setList(true)} />
       ) : (
         <>
           <Home places={places} open={mode === 'search'} goal={goal} ask={(g) => { setGoal(g); setMode('search') }} close={() => setMode(dest ? 'routes' : 'home')} go={go} world={world} where={origin ? null : where} start={() => gps?.start()} saved={saved} free={where?.state === 'on' && !where.far && !origin ? () => enter(null) : null} other={other} />
@@ -504,6 +544,17 @@ export function App({ world }: { world: SimWorld | LiveWorld | SoloWorld }) {
       )}
     </main>
   )
+}
+
+/** Segundos de um ponto a outro da rota, no ritmo de cada trecho, sem contar sinaleira. */
+function secondsTo(r: Route, from: number, to: number): number {
+  let t = 0
+  r.legs.forEach((l, i) => {
+    const a = Math.max(from, l.s)
+    const b = Math.min(to, r.legs[i + 1]?.s ?? r.length)
+    if (b > a) t += (b - a) / pace(l.speed)
+  })
+  return t
 }
 
 /** Etiquetas de tempo: cada uma no trecho só dela e longe das vizinhas. */

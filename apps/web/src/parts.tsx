@@ -1,5 +1,6 @@
 import type { Step } from '@sinaleira/engine'
-import { COLORS, shapeOf } from './plates.ts'
+import type { Kind } from './area.ts'
+import { COLORS, ROAD_ICONS, shapeOf } from './plates.ts'
 import type { Light } from './words.ts'
 
 export function Plate({ light }: { light: Light }) {
@@ -12,6 +13,8 @@ export function Plate({ light }: { light: Light }) {
 }
 
 const ICONS = {
+  ...ROAD_ICONS,
+  phone: 'M7 4l3 4.500-2 2a11 11 0 0 0 5.500 5.500l2-2L20 17c-.500 2.500-2 3.500-4 3-6.500-1.500-10.500-5.500-12-12-.500-2 .500-3.500 3-4z',
   moon: 'M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z',
   sun: 'M12 7.500a4.500 4.500 0 1 0 0 9a4.500 4.500 0 1 0 0-9zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M19 5l-1.500 1.500M6.500 17.500L5 19',
   center: 'M12 3L19 20L12 16.500L5 20z',
@@ -42,3 +45,9 @@ const TURNS: Record<Step['turn'], string> = {
   arrive: 'M18 56V10h30l-7 11l7 11H18',
 }
 export const Arrow = ({ turn }: { turn: Step['turn'] }) => <svg className="arrow" viewBox="0 0 64 64" role="img" aria-label={{ left: 'Vire à esquerda', right: 'Vire à direita', 'slight-left': 'Mantenha à esquerda', 'slight-right': 'Mantenha à direita', arrive: 'Destino' }[turn]}><path d={TURNS[turn]} /></svg>
+
+/** Figura de cada coisa da estrada. Pedágio não tem: ali vai "R$". */
+export const Figure = ({ kind }: { kind: Kind }) => (kind === 'pedagio' ? <i>R$</i> : <Icon name={kind === 'radar' ? 'camera' : kind === 'lombada' ? 'bump' : kind} />)
+
+/** Quadrado azul com a figura, igual ao que aparece no mapa. */
+export const Sign = ({ kind }: { kind: Kind }) => <span className="sign" data-kind={kind} aria-hidden="true"><Figure kind={kind} /></span>

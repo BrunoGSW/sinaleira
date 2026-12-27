@@ -39,11 +39,16 @@ export class SoloWorld implements World {
 
   constructor(area: Area, worker: (() => Worker) | null) {
     this.area = area
-    this.list = clusterSignals(area.signals).map((c) => {
+    this.list = clusterSignals(area.signals.filter((s) => !s.exact)).map((c) => {
       const first = c.members[0]!
       this.home.set(first.id, first)
       return { id: first.id, lat: c.lat, lon: c.lon }
     })
+    // As de Florianópolis já vêm no ponto exato da rua: juntar tiraria do lugar.
+    for (const s of area.signals) if (s.exact) {
+      this.home.set(s.id, s)
+      this.list.push(s)
+    }
     const old = this.now() - DAYS * 86_400
     this.rows = saved().filter((r) => r[3] > old)
     const done = (key: string, a: Assessment) => {

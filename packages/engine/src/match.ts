@@ -27,6 +27,8 @@ interface Guess { edge: number; along: number; cost: number; spread: number; off
 const COARSE = 65
 const KEEP = 10
 const COAST = 30
+/** Em túnel de rodovia o GPS some por mais de um minuto: ali segue até sair do outro lado. */
+const TUNNEL = 150
 
 /**
  * Encaixa o GPS na malha de ruas. Guarda várias hipóteses de rua ao mesmo tempo e pesa, a cada leitura,
@@ -192,12 +194,21 @@ export class Tracker {
       const p = run ? project(this.raw, this.heading!, run) : this.raw
       return { t, point: [p.lon, p.lat], raw: [p.lon, p.lat], heading: this.heading, speed: lost ? 0 : f.speed, accuracy: f.accuracy, edge: null, along: 0, street: '', limit: 0, lost }
     }
-    const run = f.speed < 0.7 ? 0 : f.speed * (f.speed > 4 ? Math.min(COAST, late) : Math.min(1.5, late))
+    const coast = this.coast(best, f.speed, late)
+    const run = f.speed < 0.7 ? 0 : f.speed * (f.speed > 4 ? Math.min(coast, late) : Math.min(1.5, late))
     const w = this.walk(best.edge, best.along, run)
     const e = this.g.edges[w.edge]!
     const r = this.g.roads[e.road]!
     const p = pointOn(e.coords, w.along)
-    return { t, point: p.at, raw: [this.raw.lon, this.raw.lat], heading: p.heading, speed: late > COAST ? 0 : f.speed, accuracy: f.accuracy, edge: w.edge, along: w.along, street: r.name, limit: r.speed, lost }
+    return { t, point: p.at, raw: [this.raw.lon, this.raw.lat], heading: p.heading, speed: late > coast ? 0 : f.speed, accuracy: f.accuracy, edge: w.edge, along: w.along, street: r.name, limit: r.speed, lost }
+  }
+
+  /** Por quantos segundos dá para seguir sem GPS. */
+  private coast(from: Guess, speed: number, late: number): number {
+    let t = COAST
+    if (speed <= 4) return t
+    for (; t < Math.min(TUNNEL, late); t += 3) if (!this.g.roads[this.g.edges[this.walk(from.edge, from.along, speed * t).edge]!.road]!.tunnel) break
+    return t
   }
 
   /** Segue a rota; sem rota, segue em frente. Numa bifurcação sem resposta, espera. */

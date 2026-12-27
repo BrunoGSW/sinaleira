@@ -71,7 +71,7 @@ describe('viagem com GPS', () => {
     const seen = new Map<number, number>()
     for (trip.s = 0; trip.s < trip.route.length; trip.s += 20) {
       const a = trip.view().alert
-      if (a?.kind === 'radar') seen.set(a.id, Math.max(seen.get(a.id) ?? 0, a.meters))
+      if (a?.spot.kind === 'radar') seen.set(a.spot.id, Math.max(seen.get(a.spot.id) ?? 0, a.meters))
     }
     expect(seen.size).toBeGreaterThan(0)
     for (const far of seen.values()) expect(far).toBeGreaterThan(100)
@@ -79,7 +79,7 @@ describe('viagem com GPS', () => {
 })
 
 describe('voz', () => {
-  const step = { s: 500, turn: 'right' as const, street: 'Avenida Ipiranga' }
+  const step = { s: 500, turn: 'right' as const, street: 'Avenida Ipiranga', sign: null }
   it('avisa longe, com rua, e perto, com a curva seguinte', () => {
     expect(phrase({ speed: 50, step: { ...step, meters: 210 }, then: null, alert: null })).toEqual([{ key: 'right500:longe', text: 'Em 200 metros, vire à direita na Avenida Ipiranga.' }])
     expect(phrase({ speed: 50, step: { ...step, meters: 40 }, then: { s: 560, turn: 'left', street: 'Rua X' }, alert: null })[0]!.text).toBe('Vire à direita, e depois vire à esquerda.')
@@ -87,7 +87,7 @@ describe('voz', () => {
   })
   it('usa "no" para viaduto e fala o limite do radar', () => {
     expect(phrase({ speed: 40, step: { ...step, street: 'Viaduto Otávio Rocha', meters: 190 }, then: null, alert: null })[0]!.text).toContain('no Viaduto')
-    expect(phrase({ speed: 60, step: null, then: null, alert: { id: 7, kind: 'radar', limit: 60, meters: 400 } })).toEqual([{ key: 'radar7', text: 'Radar em 400 metros. Limite 60.' }])
+    expect(phrase({ speed: 60, step: null, then: null, alert: { spot: { id: 7, kind: 'radar', limit: 60, at: [0, 0] }, meters: 400 } })).toEqual([{ key: 'aviso7', text: 'Radar em 400 metros. Limite 60.' }])
   })
 })
 

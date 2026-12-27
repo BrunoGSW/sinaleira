@@ -21,3 +21,6 @@ export const THEMES: Record<ThemeName, Theme> = {
 }
 
 export const SIGNAL = { green: '#12a865', red: '#e5323b', unknown: '#7b8798' } as const
+
+/** Azul das placas de serviço da rodovia. Só o que é da estrada usa esta cor. */
+export const SIGN = '#0f57b8'

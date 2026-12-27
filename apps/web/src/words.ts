@@ -38,8 +38,11 @@ export function describe(p: Prediction, model: PlanModel): Light {
   return { tone: 'green', text: String(s), title: 'Aberta', line: `Fecha em ${s} s`, left }
 }
 
-export const meters = (m: number) => (m < 995 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`)
-export const minutes = (s: number) => `${Math.max(1, Math.round(s / 60))} min`
+export const meters = (m: number) => (m >= 99_500 ? `${Math.round(m / 1000)} km` : m < 995 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`)
+export function minutes(s: number): string {
+  const m = Math.max(1, Math.round(s / 60))
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}`
+}
 export function waitText(s: number): string {
   if (s < 5) return 'sem espera'
   const r = s < 55 ? Math.round(s / 5) * 5 : s < 115 ? Math.round(s / 10) * 10 : Math.round(s / 60) * 60

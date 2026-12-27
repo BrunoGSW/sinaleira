@@ -1,19 +1,23 @@
 import { advise, angleDiff, bands, CRUISE, forecast, headingAt, legAt, pointAt, predict, projectOn, slice, type Advice, type Forecast, type Located, type LngLat, type Route, type Step } from '@sinaleira/engine'
-import type { Alert } from './area.ts'
+import type { Alert, Highway } from './area.ts'
+import { signAt, stopsOn, warnAt, type Stop } from './stops.ts'
 import { lightOf, type Light } from './words.ts'
 import { modelFor, type World } from './world.ts'
 
 export interface NextSignal { id: string; meters: number; at: LngLat; light: Light; arrival: { tone: 'green' | 'red' | 'amber' | 'unknown'; text: string } }
-export interface AlertAhead { id: number; kind: Alert['kind']; limit: number; meters: number }
+export interface AlertAhead { spot: Alert; meters: number }
+export type StepAhead = Step & { meters: number; sign: Highway['exits'][number] | null }
 export interface TripView {
   speed: number
   limit: number
   street: string
-  step: (Step & { meters: number }) | null
+  step: StepAhead | null
   /** Curva logo depois da próxima. */
   then: Step | null
   alert: AlertAhead | null
   next: NextSignal[]
+  /** O que vem na estrada, do mais perto ao mais longe. Vazio na cidade. */
+  road: (Stop & { meters: number })[]
   meters: number
   forecast: Forecast
   advice: Advice | null
@@ -23,8 +27,12 @@ export interface TripView {
 }
 
 const STOP_LINE = 11
-/** Com quantos metros avisar. */
-const WARN = { radar: 450, lombada: 90 }
+/** Sinaleira mais longe que isso não interessa agora: na estrada o espaço é do que vem antes. */
+const SOON = 3000
+/** Conselho de velocidade só para o que está perto: de longe, a conta não significa nada. */
+const TIP = 1500
+/** De quantos em quantos metros o resto da rota é redesenhado. */
+const PIECE = 5000
 const ACCEL = 2
 const BRAKE = 2.6
 const HARD = 3.6
@@ -42,7 +50,8 @@ export class Trip {
   private readonly world: World
   private off = 0
   private readonly edges: Set<number>
-  private readonly alerts: (Alert & { s: number })[]
+  readonly spots: Stop[]
+  private readonly signs = new Map<Step, Highway['exits'][number] | null>()
 
   constructor(world: World, route: Route, before: Trip | null = null) {
     this.v = before?.v ?? 0
@@ -50,7 +59,8 @@ export class Trip {
     this.route = route
     this.heading = headingAt(route, 0)
     this.edges = new Set(route.edges)
-    this.alerts = alertsOn(route, world.area.alerts)
+    this.spots = stopsOn(route, world.area.alerts)
+    for (const x of route.steps) this.signs.set(x, signAt(route, x.s, world.area.highway?.exits ?? []))
   }
 
   get position(): LngLat {
@@ -141,7 +151,7 @@ export class Trip {
 
   private ahead() {
     const limitTo = this.route.steps.find((x) => x.s > this.s + 5 && x.turn !== 'arrive' && !x.turn.startsWith('slight'))?.s ?? Infinity
-    return this.route.signals.filter((x) => x.s - STOP_LINE > this.s + 25 && x.s < limitTo).map((x) => ({ meters: x.s - STOP_LINE - this.s, model: this.world.known(x.id, x.heading).model }))
+    return this.route.signals.filter((x) => x.s < this.s + TIP && x.s - STOP_LINE > this.s + 25 && x.s < limitTo).map((x) => ({ meters: x.s - STOP_LINE - this.s, model: this.world.known(x.id, x.heading).model }))
   }
 
   /** Trechos da rua pintados com a cor que se encontra ao chegar, no mesmo ritmo do tempo previsto. */
@@ -158,15 +168,17 @@ export class Trip {
     return out
   }
 
-  rest(): LngLat[] {
-    return slice(this.route, this.s, this.route.length)
+  /** O que falta, em dois pedaços: o de perto muda a toda hora; o de longe, só a cada 5 km. */
+  rest(): { near: LngLat[]; from: number; far: () => LngLat[] } {
+    const cut = Math.min(this.route.length, (Math.floor(this.s / PIECE) + 2) * PIECE)
+    return { near: slice(this.route, this.s, cut), from: cut, far: () => (cut < this.route.length ? slice(this.route, cut, this.route.length) : []) }
   }
 
   view(): TripView {
     const now = this.world.now()
     const leg = legAt(this.route, this.s)
     const cast = forecast(this.route, this.s, now, modelFor(this.world))
-    const next = this.route.signals.filter((x) => x.s - STOP_LINE > this.s - 4).slice(0, 4).map((x): NextSignal => {
+    const next = this.route.signals.filter((x) => x.s - STOP_LINE > this.s - 4 && (this.route.length < SOON * 10 || x.s - this.s < SOON)).slice(0, 4).map((x): NextSignal => {
       const a = cast.arrivals.find((q) => q.signal.id === x.id && q.signal.s === x.s)
       const arrival: NextSignal['arrival'] = !a || a.state === 'none' ? { tone: 'unknown', text: 'sem previsão' } : a.state === 'green' ? { tone: 'green', text: 'passa aberta' } : a.state === 'red' ? { tone: 'red', text: `espera ${Math.max(1, Math.round(a.wait))} s` } : { tone: 'amber', text: 'pode fechar' }
       return { id: x.id, meters: Math.max(0, x.s - STOP_LINE - this.s), at: pointAt(this.route, x.s), light: lightOf(this.world.known(x.id, x.heading).model, now), arrival }
@@ -174,28 +186,18 @@ export class Trip {
     const at = this.route.steps.findIndex((x) => x.s > this.s - 2)
     const step = this.route.steps[at]
     const after = this.route.steps[at + 1]
-    const alert = this.alerts.find((x) => x.s > this.s - 6 && x.s - this.s < WARN[x.kind])
+    const alert = this.spots.find((x) => x.s > this.s - 6 && x.s - this.s < warnAt(x.spot, this.v))
     const rest = this.route.length - this.s
     // Na rua ninguém para no metro exato do endereço.
     const done = rest < 6 || (this.world.kind === 'live' && (rest < 12 || (rest < 35 && this.v < 1.5)))
     return {
       speed: Math.round(this.v * 3.6), limit: Math.round(leg.speed * 3.6), street: leg.street, next,
-      step: step ? { ...step, meters: Math.max(0, step.s - this.s) } : null,
+      step: step ? { ...step, meters: Math.max(0, step.s - this.s), sign: this.signs.get(step) ?? null } : null,
       then: step && after && after.s - step.s < 110 ? after : null,
-      alert: alert ? { id: alert.id, kind: alert.kind, limit: alert.limit, meters: Math.max(0, alert.s - this.s) } : null,
+      alert: alert ? { spot: alert.spot, meters: Math.max(0, alert.s - this.s) } : null,
+      road: this.spots.filter((x) => x.spot.far && x.s > this.s).map((x) => ({ ...x, meters: x.s - this.s })),
       meters: this.route.length - this.s, forecast: cast, done, stops: this.stops, waited: this.waited,
       advice: this.standing ? null : advise(this.ahead(), now, leg.speed),
     }
   }
-}
-
-/** Radares e lombadas no caminho, do primeiro ao último. O do outro lado do canteiro fica de fora. */
-function alertsOn(r: Route, list: Alert[]): (Alert & { s: number })[] {
-  const [w, e] = [Math.min(...r.coords.map((c) => c[0])) - 0.0003, Math.max(...r.coords.map((c) => c[0])) + 0.0003]
-  const [s, n] = [Math.min(...r.coords.map((c) => c[1])) - 0.0003, Math.max(...r.coords.map((c) => c[1])) + 0.0003]
-  const found = list.filter((a) => a.at[0] > w && a.at[0] < e && a.at[1] > s && a.at[1] < n).flatMap((a) => {
-    const p = projectOn(r.coords, a.at)
-    return p.off < (a.kind === 'radar' ? 16 : 5) ? [{ ...a, s: p.along }] : []
-  }).sort((a, b) => a.s - b.s)
-  return found.filter((a, i) => !found.slice(0, i).some((b) => b.kind === a.kind && a.s - b.s < 60))
 }

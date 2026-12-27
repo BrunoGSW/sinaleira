@@ -1,7 +1,7 @@
 import { angleDiff, type LngLat, type Route } from '@sinaleira/engine'
 import { addProtocol, AttributionControl, LngLatBounds, Map as GlMap, Marker, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
-import type { Alert, Area, Blocks } from './area.ts'
+import type { Alert, Area, Drawing, Highway, Kind, Vehicle } from './area.ts'
 import { COLORS, drawPlate, plateKey, shapeOf } from './plates.ts'
 import { buildingHeight, buildStyle } from './style.ts'
 import type { ThemeName } from './theme.ts'
@@ -10,7 +10,7 @@ import type { Light } from './words.ts'
 import type { Sig } from './world.ts'
 
 /** Letras e worker chegam junto com o app: nada depende de servidor de fontes. */
-export async function prepareMap(glyphs: Record<string, string>, blocks: Blocks, version: string): Promise<void> {
+export async function prepareMap(glyphs: Record<string, string>, sets: Record<string, Drawing>): Promise<void> {
   const files = new Map(Object.entries(glyphs).map(([k, v]) => [k, Uint8Array.from(atob(v), (c) => c.charCodeAt(0))]))
   addProtocol('letra', async ({ url }) => {
     const [stack, range] = decodeURIComponent(url.replace('letra://', '')).split('/')
@@ -18,22 +18,23 @@ export async function prepareMap(glyphs: Record<string, string>, blocks: Blocks,
     return { data: f ? f.slice().buffer : new ArrayBuffer(0) }
   })
   // Um pacote serve vários blocos vizinhos: pede uma vez e guarda os últimos.
-  const packs = new Map<number, Promise<string[]>>()
-  const far = new Set([...blocks].filter(([k]) => Number(k.split('/')[0]) < 12).map(([, at]) => at[0]))
-  const pack = (n: number) => {
-    const hit = packs.get(n) ?? fetch(new URL(`cidade/${n}.json${import.meta.env.MODE === 'demo' ? '' : `?v=${version}`}`, document.baseURI)).then((r) => (r.ok ? (r.json() as Promise<string[]>) : Promise.reject(new Error(`Pacote ${n}: ${r.status}`))))
-    packs.delete(n)
-    packs.set(n, hit)
-    hit.catch(() => packs.delete(n))
+  const packs = new Map<string, Promise<string[]>>()
+  const far = new Set([...(sets.cidade?.blocks ?? [])].filter(([k]) => Number(k.split('/')[0]) < 12).map(([, at]) => `cidade/${at[0]}`))
+  const pack = (id: string) => {
+    const hit = packs.get(id) ?? fetch(new URL(`${id}.json${import.meta.env.MODE === 'demo' ? '' : `?v=${sets[id.split('/')[0]!]!.version}`}`, document.baseURI)).then((r) => (r.ok ? (r.json() as Promise<string[]>) : Promise.reject(new Error(`Pacote ${id}: ${r.status}`))))
+    packs.delete(id)
+    packs.set(id, hit)
+    hit.catch(() => packs.delete(id))
     for (const k of packs.keys()) if (packs.size > 14 && !far.has(k)) packs.delete(k)
     return hit
   }
   // A vista de longe já fica pronta: a tela de rotas abre com o mapa inteiro.
   setTimeout(() => far.forEach((n) => void pack(n).catch(() => {})), 2500)
   addProtocol('bloco', async ({ url }) => {
-    const at = blocks.get(url.replace('bloco://', ''))
+    const [, set, key] = url.match(/^bloco:\/\/(\w+)\/(.+)$/) ?? []
+    const at = sets[set!]?.blocks.get(key!)
     if (!at) return { data: new ArrayBuffer(0) }
-    return { data: Uint8Array.from(atob((await pack(at[0]))[at[1]]!), (c) => c.charCodeAt(0)).buffer }
+    return { data: Uint8Array.from(atob((await pack(`${set}/${at[0]}`))[at[1]]!), (c) => c.charCodeAt(0)).buffer }
   })
   const url = new URL(workerUrl, document.baseURI).href
   // Dentro de um quadro isolado o worker só abre a partir de blob.
@@ -42,7 +43,9 @@ export async function prepareMap(glyphs: Record<string, string>, blocks: Blocks,
 }
 
 export type Box = [number, number, number, number]
-type Source = 'sinaleiras' | 'rota' | 'alt' | 'onda' | 'aproximacao' | 'precisao' | 'avisos'
+type Source = 'mar' | 'sinaleiras' | 'rota' | 'resto' | 'alt' | 'onda' | 'aproximacao' | 'precisao' | 'avisos'
+/** A partir de que zoom cada coisa aparece, e quem cede lugar quando aperta. Pedágio aparece sempre. */
+const SHOWN: Record<Kind, [zoom: number, rank: number]> = { pedagio: [0, 0], atencao: [8.2, 1], divisa: [8.2, 2], tunel: [8.8, 3], ponte: [8.8, 4], prf: [8.2, 2], base: [10, 5], eletro: [10, 5], posto: [11, 7], radar: [13.2, 6], lombada: [16, 8] }
 /** Quem pede menos movimento no sistema fica sem os voos de câmera, não sem o 3D. */
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const lines = (list: { coords: LngLat[]; s?: string }[]) => ({ type: 'FeatureCollection' as const, features: list.map((l) => ({ type: 'Feature' as const, properties: { s: l.s ?? '' }, geometry: { type: 'LineString' as const, coordinates: l.coords } })) })
@@ -62,15 +65,16 @@ export class MapView {
   private zoom = 17
   private ready = false
 
-  constructor(el: HTMLElement, opts: { bounds: Area['bounds']; theme: ThemeName; center: LngLat; tap: (p: LngLat, signal: string | null) => void; unfollow: () => void; moved: () => void; shown: () => void }) {
+  constructor(el: HTMLElement, opts: { bounds: Area['bounds']; highway: Highway | null; theme: ThemeName; center: LngLat; tap: (p: LngLat, signal: string | null) => void; unfollow: () => void; moved: () => void; shown: () => void }) {
     this.bounds = opts.bounds
     this.theme = opts.theme
     const c = opts.bounds
     this.map = new GlMap({
-      container: el, style: buildStyle(opts.theme, opts.bounds, false), center: opts.center, zoom: 15.75, pitch: 50, bearing: -14, minZoom: 10, maxZoom: 19.6, maxPitch: 66,
-      attributionControl: false, fadeDuration: 120, maxBounds: [[c[0] - 0.12, c[1] - 0.1], [c[2] + 0.12, c[3] + 0.1]],
+      container: el, style: buildStyle(opts.theme, opts.bounds, false), center: opts.center, zoom: 15.75, pitch: 50, bearing: -14, minZoom: opts.highway ? 5.6 : 10, maxZoom: 19.6, maxPitch: 66,
+      attributionControl: false, fadeDuration: 120, maxBounds: opts.highway ? [[-55, -34.5], [-45, -23.5]] : [[c[0] - 0.12, c[1] - 0.1], [c[2] + 0.12, c[3] + 0.1]],
     })
-    this.map.addControl(new AttributionControl({ compact: true, customAttribution: '© colaboradores do OpenStreetMap. Sinaleiras: EPTC' }), 'bottom-left')
+    this.map.addControl(new AttributionControl({ compact: true, customAttribution: `© colaboradores do OpenStreetMap, EPTC${opts.highway ? ', ANTT, GSHHG' : ''}` }), 'bottom-left')
+    if (opts.highway) this.put('mar', { type: 'FeatureCollection', features: opts.highway.sea.map((x) => ({ type: 'Feature', properties: { city: x.city }, geometry: { type: 'Polygon', coordinates: x.rings } })) })
     const car = document.createElement('div')
     car.className = 'car'
     car.innerHTML = '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" class="car-halo"/><path d="M32 9 50 50 32 41z" class="car-right"/><path d="M32 9 14 50 32 41z" class="car-left"/><path d="M32 9 50 50 32 41 14 50z" class="car-edge"/><circle cx="32" cy="32" r="11" class="car-dot"/></svg>'
@@ -78,6 +82,8 @@ export class MapView {
     this.map.on('style.load', () => {
       this.ready = true
       this.image('seta')
+      this.image('escudo')
+      this.image('ponto-cidade')
       for (const [k, v] of this.data) this.put(k, v)
     })
     this.map.once('load', opts.shown)
@@ -149,6 +155,18 @@ export class MapView {
   }
   setRoute(coords: LngLat[] | null) {
     this.put('rota', lines(coords && coords.length > 1 ? [{ coords }] : []))
+    this.setRest(0, null)
+  }
+  private edge = 0
+  /** Rota comprida: o pedaço de longe só é refeito quando `from` muda. */
+  setNear(r: { near: LngLat[]; from: number; far: () => LngLat[] }) {
+    this.put('rota', lines(r.near.length > 1 ? [{ coords: r.near }] : []))
+    if (r.from !== this.edge) this.setRest(r.from, r.far())
+  }
+  private setRest(from: number, coords: LngLat[] | null) {
+    if (!coords?.length && !this.edge) return
+    this.edge = coords?.length ? from : 0
+    this.put('resto', lines(coords && coords.length > 1 ? [{ coords }] : []))
   }
   setAlternatives(routes: Route[]) {
     this.put('alt', lines(routes.map((r) => ({ coords: r.coords }))))
@@ -238,8 +256,12 @@ export class MapView {
     const ring = at ? Array.from({ length: 49 }, (_, i): LngLat => [at[0] + (Math.cos((i / 24) * Math.PI) * meters) / 96_380, at[1] + (Math.sin((i / 24) * Math.PI) * meters) / 111_320]) : null
     this.put('precisao', { type: 'FeatureCollection', features: ring ? [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }] : [] })
   }
-  setAlerts(list: Alert[]) {
-    this.put('avisos', { type: 'FeatureCollection', features: list.map((a) => ({ type: 'Feature', properties: { icon: a.kind, k: a.kind }, geometry: { type: 'Point', coordinates: a.at } })) })
+  setAlerts(list: Alert[], vehicle: Vehicle) {
+    this.put('avisos', { type: 'FeatureCollection', features: list.map((a) => {
+      const [z, rank] = SHOWN[a.kind]
+      const icon = a.toll ? `pedagio|${a.toll.price[vehicle].toFixed(2).replace('.', ',')}` : a.kind === 'radar' || a.kind === 'lombada' ? a.kind : `estrada|${a.kind}`
+      return { type: 'Feature', properties: { icon, z, rank }, geometry: { type: 'Point', coordinates: a.at } }
+    }) })
   }
   zoomBy(d: number) {
     this.map.easeTo({ zoom: this.map.getZoom() + d, duration: calm() ? 0 : 220 })
@@ -254,7 +276,7 @@ export class MapView {
   follow(on: boolean, heading = 0) {
     this.following = on
     if (on) {
-      this.map.getContainer().querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
+      this.credit()
       this.map.stop()
       this.bearing = this.map.getBearing()
       this.zoom = this.map.getZoom()
@@ -277,7 +299,12 @@ export class MapView {
   private get wide() {
     return this.map.getContainer().clientWidth >= 760
   }
+  /** O crédito já foi visto na abertura: recolhe para o botão, que continua lá. */
+  private credit() {
+    this.map.getContainer().querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
+  }
   fit(coords: LngLat[], bottom: number) {
+    this.credit()
     this.map.stop()
     this.map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 })
     const h = this.map.getContainer().clientHeight
@@ -293,6 +320,10 @@ export class MapView {
   }
   look(at: LngLat, bottom: number) {
     this.map.easeTo({ center: at, zoom: Math.max(this.map.getZoom(), 17), padding: this.wide ? { top: 60, bottom: 0, left: 480, right: 0 } : { top: 60, bottom, left: 0, right: 0 }, duration: calm() ? 0 : 600 })
+  }
+  /** Mostra um ponto da estrada de cima, com o entorno. */
+  spot(at: LngLat, bottom: number) {
+    this.map.easeTo({ center: at, zoom: 14.6, pitch: 0, bearing: 0, padding: this.wide ? { top: 60, bottom: 0, left: 480, right: 0 } : { top: 40, bottom, left: 0, right: 0 }, duration: calm() ? 0 : 900 })
   }
   destroy() {
     this.map.remove()

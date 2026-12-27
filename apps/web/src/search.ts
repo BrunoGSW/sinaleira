@@ -21,8 +21,8 @@ function score(name: string, q: string): number | null {
 
 export function placesOf(area: Area): Place[] {
   const streets = new Map<string, Place>()
-  for (const r of area.roads) if (r.name && !streets.has(r.name)) streets.set(r.name, { name: r.name, at: r.coords[Math.floor(r.coords.length / 2)]!, kind: 'rua' })
-  return [...area.places.map((p): Place => ({ ...p, kind: 'lugar' })), ...[...streets.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))]
+  for (const r of area.roads.slice(0, area.own)) if (r.name && !streets.has(r.name)) streets.set(r.name, { name: r.name, at: r.coords[Math.floor(r.coords.length / 2)]!, kind: 'rua' })
+  return [...area.places.map((p): Place => ({ ...p, kind: 'lugar' })), ...[...streets.values(), ...area.streets.map((p): Place => ({ ...p, kind: 'rua' }))].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))]
 }
 
 const meters = (a: LngLat, b: LngLat) => Math.hypot((a[0] - b[0]) * 96_380, (a[1] - b[1]) * 111_320)
@@ -39,7 +39,7 @@ function locate(area: Area, street: string, number: number): Place | null {
   const near = [...known].sort((a, b) => Math.abs(a.number - number) - Math.abs(b.number - number)).slice(0, 5)
   if (near.length < 2) return null
   let best: { at: LngLat; cost: number } | null = null
-  for (const r of area.roads) {
+  for (const r of area.roads.slice(0, area.own)) {
     if (r.name !== street) continue
     for (let i = 1; i < r.coords.length; i++) {
       const [a, b] = [r.coords[i - 1]!, r.coords[i]!]
@@ -69,7 +69,8 @@ export function searchPlaces(area: Area, places: Place[], query: string): Place[
     }).sort((a, b) => a.s - b.s).slice(0, 30).map((x) => x.p)
   if (!m) return rank(query, ['lugar', 'rua'])
   const streets = rank(m[1]!, ['rua'])
-  const houses = streets.slice(0, 8).flatMap((s) => locate(area, s.name, Number(m[2])) ?? [])
+  // Número de casa só existe para Porto Alegre.
+  const houses = streets.filter((s) => !s.note).slice(0, 8).flatMap((s) => locate(area, s.name, Number(m[2])) ?? [])
   // Rua cujo nome tem número, como "24 de Outubro" ou "Rua 1160".
   return [...houses, ...rank(query, ['lugar', 'rua']), ...streets].slice(0, 30)
 }

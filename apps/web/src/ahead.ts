@@ -1,6 +1,4 @@
 import { angleDiff, bearing, offsetMeters, type LngLat, type Located } from '@sinaleira/engine'
-import type { Alert } from './area.ts'
-import type { AlertAhead } from './trip.ts'
 import type { Sig } from './world.ts'
 
 const RAD = Math.PI / 180
@@ -22,18 +20,6 @@ export function signalAhead(l: Located, signals: Sig[]): { sig: Sig; meters: num
     if (along < 5 || along > 400 || side > 12 + along * 0.08) continue
     if (Math.abs(angleDiff(l.heading, bearing({ lon: l.point[0], lat: l.point[1] }, s))) > 35) continue
     if (!best || along < best.meters) best = { sig: s, meters: along }
-  }
-  return best
-}
-
-export function alertAhead(l: Located, alerts: Alert[]): AlertAhead | null {
-  if (l.heading === null || l.speed < 3) return null
-  let best: AlertAhead | null = null
-  for (const a of alerts) {
-    if (Math.abs(a.at[1] - l.point[1]) > 0.004 || Math.abs(a.at[0] - l.point[0]) > 0.0045) continue
-    const { along, side } = relative(l, { lon: a.at[0], lat: a.at[1] })
-    if (along < 0 || along > (a.kind === 'radar' ? 400 : 80) || side > (a.kind === 'radar' ? 12 : 5) + along * 0.05) continue
-    if (!best || along < best.meters) best = { id: a.id, kind: a.kind, limit: a.limit, meters: along }
   }
   return best
 }

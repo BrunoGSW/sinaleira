@@ -13,6 +13,7 @@ export interface Road {
   speed: number
   lanes: number
   oneway: boolean
+  tunnel?: boolean
 }
 
 interface Edge {
@@ -158,6 +159,34 @@ export function projectOn(c: LngLat[], p: LngLat) {
   return best
 }
 
+/** Acha onde pontos ficam ao longo de um caminho comprido sem percorrer ele inteiro a cada pergunta. */
+export function alongPath(coords: LngLat[], cum: number[]): (p: LngLat, reach: number) => { along: number; off: number } | null {
+  const SIZE = 40
+  const boxes: { i: number; b: [number, number, number, number] }[] = []
+  for (let i = 0; i < coords.length - 1; i += SIZE) {
+    const b: [number, number, number, number] = [180, 90, -180, -90]
+    for (let k = i; k <= Math.min(coords.length - 1, i + SIZE); k++) {
+      const [x, y] = coords[k]!
+      b[0] = Math.min(b[0], x)
+      b[1] = Math.min(b[1], y)
+      b[2] = Math.max(b[2], x)
+      b[3] = Math.max(b[3], y)
+    }
+    boxes.push({ i, b })
+  }
+  return (p, reach) => {
+    const dy = reach / 111_000
+    const dx = dy / 0.86
+    let best: { along: number; off: number } | null = null
+    for (const { i, b } of boxes) {
+      if (p[0] < b[0] - dx || p[0] > b[2] + dx || p[1] < b[1] - dy || p[1] > b[3] + dy) continue
+      const r = projectOn(coords.slice(i, i + SIZE + 1), p)
+      if (r.off <= reach && (!best || r.off < best.off)) best = { along: cum[i]! + r.along, off: r.off }
+    }
+    return best
+  }
+}
+
 export type Turn4 = 'left' | 'right' | 'slight-left' | 'slight-right' | 'arrive'
 export interface Step { s: number; turn: Turn4; street: string }
 export interface RouteSignal { id: string; s: number; heading: number }
@@ -175,19 +204,24 @@ export interface Route {
 
 /** Quanto do limite se anda de fato entre um cruzamento e outro. */
 export const CRUISE = 0.82
+/** Em rodovia se anda mais perto do limite. Com 0,92, Porto Alegre a Jurerê dá 5 h 17; o Valhalla estima 4 h 53. */
+export const pace = (speed: number) => speed * (speed > 22 ? 0.92 : CRUISE)
 /** Perda média em sinaleira sem previsão: metade das vezes fechada, com uns 20 s de espera. */
 export const BLIND = 10
 const TURN_COST = { left: 7, right: 3 }
 
-/** Velocidade otimista usada para mirar no destino, em m/s. */
+/** Velocidade otimista usada para mirar no destino, em m/s. Na estrada, o máximo que se anda a 110 km/h. */
 const AIM = 70 / 3.6
+const AIM_FAR = pace(110 / 3.6)
+const FAR = 40_000
 
 function search(g: Graph, from: Snap[], to: Snap[], cost: (e: number) => number): number[] | null {
   const goal = to[0]!.point
   const kx = Math.cos((goal[1] * Math.PI) / 180) * 111_320
+  const aim = dist(from[0]!.point, goal) > FAR ? AIM_FAR : AIM
   const left = (e: number) => {
     const p = g.edges[e]!.coords.at(-1)!
-    return Math.hypot((p[0] - goal[0]) * kx, (p[1] - goal[1]) * 111_320) / AIM
+    return Math.hypot((p[0] - goal[0]) * kx, (p[1] - goal[1]) * 111_320) / aim
   }
   const best = new Float64Array(g.edges.length).fill(Infinity)
   const prev = new Int32Array(g.edges.length).fill(-1)
@@ -269,7 +303,7 @@ function signalNodes(g: Graph, signals: SignalPoint[]): Uint8Array {
   for (const s of signals)
     for (const i of edgesNear(g, [s.lon, s.lat], 20)) {
       const e = g.edges[i]!
-      if (dist(e.coords.at(-1)!, [s.lon, s.lat]) < 20) at[e.to] = 1
+      if (dist(e.coords.at(-1)!, [s.lon, s.lat]) < (s.exact ? 1 : 20)) at[e.to] = 1
     }
   nodesOf.set(signals, { g, at })
   return at
@@ -286,7 +320,7 @@ export function findRoutes(g: Graph, from: LngLat, to: LngLat, signals: SignalPo
   const cost = (i: number) => {
     const e = g.edges[i]!
     const r = g.roads[e.road]!
-    return (e.length / ((r.speed / 3.6) * CRUISE) + (stops[e.to] ? BLIND : 0)) * (used.get(i) ?? 1)
+    return (e.length / pace(r.speed / 3.6) + (stops[e.to] ? BLIND : 0)) * (used.get(i) ?? 1)
   }
   let path: number[] | null = null
   let pick = pairs[0]
@@ -309,8 +343,36 @@ export function findRoutes(g: Graph, from: LngLat, to: LngLat, signals: SignalPo
     const route = assemble(g, now, a.find((s) => s.edge === now[0])!, b.find((s) => s.edge === now.at(-1))!, signals)
     if (found.length && route.length > found[0]!.route.length * 1.8) continue
     found.push({ edges: now, route })
+    // Em viagem longa a segunda opção seria só a marginal da mesma rodovia.
+    if (route.length > FAR) break
   }
   return found.map((f) => f.route)
+}
+
+/** Alça de acesso não tem nome na placa: vale o da via a que ela leva. */
+function nameAhead(g: Graph, path: number[], k: number): string {
+  let run = 0
+  for (let i = k; i < path.length && run < 1500; i++) {
+    const e = g.edges[path[i]!]!
+    if (g.roads[e.road]!.name) return g.roads[e.road]!.name
+    run += e.length
+  }
+  return ''
+}
+
+/** Saída suave de via rápida: sem ângulo de curva, mas quem segue reto erra o caminho. */
+function forkAt(g: Graph, from: number, to: number): 'slight-left' | 'slight-right' | null {
+  const a = g.edges[from]!
+  const b = g.edges[to]!
+  const [old, now] = [g.roads[a.road]!, g.roads[b.road]!]
+  if (old.cls < 4 && old.name) return null
+  const others = (g.out[a.to] ?? []).filter((i) => i !== to && g.edges[i]!.to !== a.from && Math.abs(angleDiff(a.end, g.edges[i]!.start)) < 40).map((i) => g.edges[i]!)
+  if (!others.length) return null
+  const keeps = (e: Edge) => old.name !== '' && g.roads[e.road]!.name === old.name
+  // Quem continua na mesma via e só vê uma saída ao lado não precisa de aviso.
+  if (keeps(b) || (now.name && !old.name && others.every((o) => g.roads[o.road]!.cls < now.cls))) return null
+  const side = angleDiff(others[0]!.start, b.start)
+  return Math.abs(side) < 1 ? null : side < 0 ? 'slight-left' : 'slight-right'
 }
 
 function assemble(g: Graph, path: number[], a: Snap, b: Snap, signals: SignalPoint[]): Route {
@@ -332,7 +394,9 @@ function assemble(g: Graph, path: number[], a: Snap, b: Snap, signals: SignalPoi
       const before = g.edges[path[k - 1]!]!
       const d = angleDiff(before.end, e.start)
       const same = g.roads[before.road]!.name === r.name
-      if (Math.abs(d) >= 50 || (Math.abs(d) >= 28 && !same)) steps.push({ s, turn: Math.abs(d) >= 50 ? (d < 0 ? 'left' : 'right') : d < 0 ? 'slight-left' : 'slight-right', street: r.name })
+      const fork = Math.abs(d) < 28 ? forkAt(g, path[k - 1]!, ei) : null
+      if (Math.abs(d) >= 50 || (Math.abs(d) >= 28 && !same)) steps.push({ s, turn: Math.abs(d) >= 50 ? (d < 0 ? 'left' : 'right') : d < 0 ? 'slight-left' : 'slight-right', street: nameAhead(g, path, k) })
+      else if (fork) steps.push({ s, turn: fork, street: nameAhead(g, path, k) })
     }
     const last = legs.at(-1)
     if (!last || last.street !== r.name || last.speed !== r.speed / 3.6 || last.lanes !== r.lanes) legs.push({ s, speed: r.speed / 3.6, street: r.name, lanes: r.lanes })
@@ -353,11 +417,11 @@ function assemble(g: Graph, path: number[], a: Snap, b: Snap, signals: SignalPoi
     const q = steps[i]!
     if (q.s - p.s < 18) steps.splice(i - 1, 2, { s: p.s, turn: q.turn.includes('slight') ? p.turn : q.turn, street: q.street })
   }
-  const [w, s, e, n] = coords.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])] as [number, number, number, number], [180, 90, -180, -90] as [number, number, number, number])
-  const on = signals
-    .filter((x) => x.lon > w - 0.0003 && x.lon < e + 0.0003 && x.lat > s - 0.0003 && x.lat < n + 0.0003)
-    .map((x) => ({ id: x.id, r: projectOn(coords, [x.lon, x.lat]) }))
-    .filter((x) => x.r.off < 14 && x.r.along > 15 && x.r.along < length - 8)
+  const find = alongPath(coords, cum)
+  const on = signals.flatMap((x) => {
+    const r = find([x.lon, x.lat], x.exact ? 1.5 : 14)
+    return r && r.along > 15 && r.along < length - 8 ? [{ id: x.id, r }] : []
+  })
     .sort((p, q) => p.r.along - q.r.along)
   const list: (RouteSignal & { off: number })[] = []
   for (const x of on) {
@@ -415,7 +479,7 @@ export function forecast(r: Route, from: number, now: number, modelOf: (s: Route
   const travel = (to: number) => {
     while (s < to - 0.01) {
       const next = Math.min(to, r.legs.find((l) => l.s > s + 0.01)?.s ?? r.length)
-      t += (next - s) / (legAt(r, s).speed * CRUISE)
+      t += (next - s) / pace(legAt(r, s).speed)
       s = next
     }
   }

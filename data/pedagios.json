@@ -1,0 +1,31 @@
+{
+  "conferido": "2026-12-27",
+  "observacao": "Tarifa de automóvel e de motocicleta, por passagem. A cobrança é igual nos dois sentidos. Confira na concessionária antes de viajar: os reajustes são anuais.",
+  "pracas": [
+    { "nome": "Gravataí", "rodovia": "BR-290", "km": "60", "concessionaria": "ViaSul", "carro": 6.9, "moto": 3.45, "lat": -29.925023, "lon": -50.859104, "desde": "2026-08-24", "fonte": "https://agorars.com/agora-no-transito/pedagios-da-viasul-sobem-na-segunda-feira-veja-novos-valores/" },
+    { "nome": "Santo Antônio da Patrulha", "rodovia": "BR-290", "km": "19", "concessionaria": "ViaSul", "carro": 6.9, "moto": 3.45, "lat": -29.885897, "lon": -50.448964, "desde": "2026-08-24", "fonte": "https://agorars.com/agora-no-transito/pedagios-da-viasul-sobem-na-segunda-feira-veja-novos-valores/" },
+    { "nome": "Três Cachoeiras", "rodovia": "BR-101", "km": "35", "concessionaria": "ViaSul", "carro": 6.9, "moto": 3.45, "lat": -29.520461, "lon": -49.996581, "desde": "2026-08-24", "fonte": "https://agorars.com/agora-no-transito/pedagios-da-viasul-sobem-na-segunda-feira-veja-novos-valores/" },
+    { "nome": "São João do Sul", "rodovia": "BR-101", "km": "457", "concessionaria": "ViaCosteira", "carro": 3.0, "moto": 1.5, "lat": -29.243667, "lon": -49.754475, "desde": "2026-03-20", "fonte": "https://www.notisul.com.br/pedagio-viacosteira-tarifa-br101-sul/" },
+    { "nome": "Araranguá", "rodovia": "BR-101", "km": "404", "concessionaria": "ViaCosteira", "carro": 3.0, "moto": 1.5, "lat": -28.89774, "lon": -49.473136, "desde": "2026-03-20", "fonte": "https://www.notisul.com.br/pedagio-viacosteira-tarifa-br101-sul/" },
+    { "nome": "Tubarão", "rodovia": "BR-101", "km": "344", "concessionaria": "ViaCosteira", "carro": 3.0, "moto": 1.5, "lat": -28.554278, "lon": -49.054214, "desde": "2026-03-20", "fonte": "https://www.notisul.com.br/pedagio-viacosteira-tarifa-br101-sul/" },
+    { "nome": "Laguna", "rodovia": "BR-101", "km": "298", "concessionaria": "ViaCosteira", "carro": 3.0, "moto": 1.5, "lat": -28.350722, "lon": -48.739429, "desde": "2026-03-20", "fonte": "https://www.notisul.com.br/pedagio-viacosteira-tarifa-br101-sul/" },
+    { "nome": "Palhoça", "rodovia": "BR-101", "km": "243", "concessionaria": "Arteris Litoral Sul", "carro": 5.9, "moto": 2.95, "lat": -27.885105, "lon": -48.647677, "desde": "2026-09-14", "fonte": "https://www.nsctotal.com.br/transito/pedagio-em-rodovias-de-sc-fica-mais-caro-e-novo-preco-comeca-a-valer-nesta-segunda-feira" }
+  ],
+  "telefones": [
+    ["191", "PRF", "Polícia Rodoviária Federal"],
+    ["192", "SAMU", "Ambulância"],
+    ["193", "Bombeiros", "Resgate e incêndio"],
+    ["0800 000 0290", "ViaSul", "De Porto Alegre a Torres"],
+    ["0800 255 5550", "ViaCosteira", "De Passo de Torres a Paulo Lopes"],
+    ["0800 725 1771", "Arteris Litoral Sul", "De Paulo Lopes a Florianópolis"]
+  ],
+  "nomes": [
+    { "tipo": "tunel", "nome": "Túnel do Morro Alto", "lat": -29.735, "lon": -50.207 },
+    { "tipo": "tunel", "nome": "Túnel do Morro do Formigão", "lat": -28.487, "lon": -49.0385 },
+    { "tipo": "tunel", "nome": "Túnel do Morro Agudo", "lat": -28.0001, "lon": -48.6924 },
+    { "tipo": "ponte", "nome": "Ponte Anita Garibaldi", "lat": -28.434, "lon": -48.838 },
+    { "tipo": "ponte", "nome": "Ponte Pedro Ivo Campos", "lat": -27.5982, "lon": -48.5711 },
+    { "tipo": "ponte", "nome": "Ponte Colombo Salles", "lat": -27.5981, "lon": -48.5584 },
+    { "tipo": "atencao", "nome": "Morro dos Cavalos", "detalhe": "Histórico de filas, acidentes e bloqueios. BR-101, km 235 a 232.", "lat": -27.821161, "lon": -48.630594 }
+  ]
+}

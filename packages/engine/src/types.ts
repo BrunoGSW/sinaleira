@@ -21,6 +21,8 @@ export interface SignalPoint {
   id: string
   lat: number
   lon: number
+  /** Ponto exato da malha: só vale para a via que passa por ele, não para o viaduto ao lado. */
+  exact?: boolean
 }
 
 export interface Fix {
