@@ -25,4 +25,4 @@ const say = (text: string) => {
 if (!area) say('Não foi possível carregar o mapa. Confira a internet e recarregue a página.')
 else if (!document.createElement('canvas').getContext('webgl2')) say('Este navegador está sem a parte gráfica que desenha o mapa. Atualize o navegador ou ligue a aceleração de hardware nas configurações dele.')
 else createRoot(root).render(<App world={demo ? new SimWorld(area) : import.meta.env.MODE === 'solo' ? new SoloWorld(area, () => new FitWorker()) : new LiveWorld(area)} />)
-if (import.meta.env.PROD && !demo) void navigator.serviceWorker?.register(new URL('sw.js', document.baseURI))
+if (import.meta.env.PROD && !demo) void navigator.serviceWorker?.register(new URL('sw.js', document.baseURI)).catch(() => {})

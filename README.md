@@ -1,5 +1,7 @@
 # Sinaleira
 
+**Abrir o app: https://sinaleira.vercel.app**
+
 Navegação para Porto Alegre com o tempo de cada sinaleira em pé no mapa, no lugar onde ela fica.
 
 A cidade inteira está no projeto: ruas, prédios, 8.586 números de casa conhecidos e as 1.555 sinaleiras do cadastro da EPTC, em 1.283 cruzamentos.
@@ -17,7 +19,7 @@ npm run build
 npm run api                                 # http://localhost:8787
 ```
 
-O site no ar é gerado pela Vercel a cada envio para `main`, com as regras de `vercel.json`.
+O site no ar é montado pela Vercel a partir do `main` deste repositório, com as regras de `vercel.json`. Enviar para `main` não atualiza o site sozinho: é preciso pedir uma nova montagem na Vercel, ou ligar o GitHub à conta de lá.
 
 Sem servidor também funciona: `npm run build:solo -w @sinaleira/web` gera um site em `apps/web/dist-solo`, que pode ir para qualquer hospedagem com https. Nele a localização é real, os tempos são aprendidos só com as passagens daquele aparelho e nada sai dele.
 

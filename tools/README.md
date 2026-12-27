@@ -27,3 +27,4 @@ Rode da raiz do projeto. Saída grande vai para `.data/`.
 - `validate-gps`: o que mais errava a rua era o carro parado. O erro do GPS se repete, e contar cada leitura como prova nova trocava a rua.
 - `e2e`: `Emulation.setGeolocationOverride` aceita velocidade e rumo. O `setGeolocation` do Playwright não.
 - A página do Claude bloqueia localização e service worker. GPS só em endereço próprio com https, ou em `localhost`.
+- Publicar: envie para `main` e refaça a última montagem do projeto `sinaleira` na Vercel, com "forçar nova". Ela baixa o `main` e roda `build:solo`. As regras de segurança existem em dois lugares, aqui no `vercel.json` e no da montagem: mude nos dois.
